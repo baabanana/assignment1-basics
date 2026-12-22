@@ -5,8 +5,10 @@ from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from sortedcontainers import SortedSet
 from collections import defaultdict
+import logging
 import sys
 
+logger = logging.getLogger(__name__)
 
 
 def find_chunk_boundaries(
@@ -103,11 +105,11 @@ def split_and_merge(c: Counter, target_new_tokens: int) -> tuple[list[bytes], li
                 pair_counts_s.add((word_count, pair))
                 pair_counts[pair]=word_count
 
-    print("pair_words", pair_words)
-    print("pair_counts_s", pair_counts_s)
-    print("pair_counts", pair_counts)
-    print("word_seqs", word_seqs)
-    print("merges", merges)
+    logger.debug("pair_words", pair_words)
+    logger.debug("pair_counts_s", pair_counts_s)
+    logger.debug("pair_counts", pair_counts)
+    logger.debug("word_seqs", word_seqs)
+    logger.debug("merges", merges)
 
     for new_token_i in range(target_new_tokens):
         # get most frequent pair
@@ -115,7 +117,7 @@ def split_and_merge(c: Counter, target_new_tokens: int) -> tuple[list[bytes], li
         merges.append(max_pair)
         new_vocabs.append(b''.join(max_pair))
 
-        print(f"Merge {new_token_i}: {max_pair} with count {pair_counts[max_pair]}")
+        logger.debug(f"Merge {new_token_i}: {max_pair} with count {pair_counts[max_pair]}")
 
         # delete related word count
         for word in pair_words[max_pair]:
@@ -131,10 +133,10 @@ def split_and_merge(c: Counter, target_new_tokens: int) -> tuple[list[bytes], li
 
             # update using new pair
             new_seq =  new_word_seq(word_seqs[word], max_pair)
-            print(f"Update word {word} from {word_seqs[word]} to {new_seq}")
+            logger.debug(f"Update word {word} from {word_seqs[word]} to {new_seq}")
             word_seqs[word] = new_seq
             new_word_pairs = get_pairs_from_seq(new_seq)
-            print(f"New pairs for word {word}: {list(new_word_pairs)}")
+            logger.debug(f"New pairs for word {word}: {list(new_word_pairs)}")
 
             for pair in new_word_pairs:
                 pair_words[pair].add(word)
@@ -209,30 +211,35 @@ def train_bpe(
     for vocab in new_vocabs:
         vocabs[len(vocabs)] = vocab
 
-    print("Final vocabs", vocabs)
+    logger.debug("Final vocabs", vocabs)
 
     return vocabs, merges
 
 def main():
+    
     demo_text = "u don't have to be scared of the loud dog, I'll protect you. The mole felt so safe with the little girl. She was very kind and the mole soon came to trust her. He leaned against her and she kept him safe. The mole had found his best friend. <|endoftext|> "
     demo_text_2 = "low low lowest biggest biggest newest<|endoftext|>"
     chunk = split_to_token(demo_text_2, ["<|endoftext|>"])
-    print(chunk)
+    logger.debug(chunk)
 
     demo_word="abcabc"
     word_seq = tuple(bytes([b]) for b in demo_word.encode("utf-8"))
-    print(word_seq)
-    print(list(get_pairs_from_seq(word_seq)))
+    logger.debug(word_seq)
+    logger.debug(list(get_pairs_from_seq(word_seq)))
 
     new_seq = new_word_seq(word_seq, (b'a', b'b'))
-    print(new_seq)
+    logger.debug(new_seq)
 
-    print(new_word_seq(word_seq, (b'x', b'y')))
+    logger.debug(new_word_seq(word_seq, (b'x', b'y')))
 
     
-    # print(split_and_merge(chunk, 10))
+    # logger.debug(split_and_merge(chunk, 10))
 
     
 
 if __name__ == "__main__":
+    logging.basicConfig(    
+        level=logging.DEBUG,
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
     main()
