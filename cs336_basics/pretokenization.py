@@ -126,7 +126,8 @@ def split_and_merge(c: Counter, target_new_tokens: int) -> tuple[list[bytes], li
                 new_count = prev_count - word_count
                 pair_counts[pair] = new_count
                 pair_counts_s.discard((prev_count, pair))
-                pair_counts_s.add((new_count, pair))
+                if new_count > 0:
+                    pair_counts_s.add((new_count, pair))
 
             # update using new pair
             new_seq =  new_word_seq(word_seqs[word], max_pair)
@@ -143,7 +144,8 @@ def split_and_merge(c: Counter, target_new_tokens: int) -> tuple[list[bytes], li
                     new_count = prev_count + word_count
                     pair_counts[pair] = new_count
                     pair_counts_s.discard((prev_count, pair))
-                    pair_counts_s.add((new_count, pair))
+                    if new_count > 0:
+                        pair_counts_s.add((new_count, pair))
                 else:
                     
                     pair_counts_s.add((word_count, pair))
@@ -158,7 +160,7 @@ def new_word_seq(word_seq: tuple[bytes,...], pair: tuple[bytes, bytes]) -> tuple
     out = []
     i = 0
     n = len(word_seq)
-    for i in range(0, n-1):
+    while i < n:
         if word_seq[i:i+2] == pair:
             #match
             out.append(b''.join(pair))
@@ -194,7 +196,7 @@ def train_bpe(
         total = sum((fu.result() for fu in futures), Counter())
         pool.shutdown()
 
-    target_new_tokens = vocab_size - len(special_tokens)
+    target_new_tokens = vocab_size - len(special_tokens) - 256
 
     new_vocabs, merges = split_and_merge(total, target_new_tokens)
 
@@ -225,8 +227,10 @@ def main():
     new_seq = new_word_seq(word_seq, (b'a', b'b'))
     print(new_seq)
 
+    print(new_word_seq(word_seq, (b'x', b'y')))
+
     
-    print(split_and_merge(chunk, 10))
+    # print(split_and_merge(chunk, 10))
 
     
 
