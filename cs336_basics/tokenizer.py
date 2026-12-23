@@ -12,12 +12,14 @@ from torch import chunk
 
 class Tokenizer:
     token_to_id: dict[bytes, int]
-    merges: list[tuple[bytes, bytes]]
+    id_to_token: dict[int, bytes]
+    merges_rank: dict[tuple[bytes, bytes], int]
     special_tokens: list[str]
-    def __init__(self, token_to_id: dict[bytes, int], merges: list[tuple[bytes, bytes]], special_tokens:list[str]|None):
-        self.token_to_id = copy.deepcopy(token_to_id)
-        self.merges = copy.deepcopy(merges)
+    def __init__(self, id_to_token: dict[int, bytes], merges: list[tuple[bytes, bytes]], special_tokens:list[str]|None):
+        self.id_to_token = copy.deepcopy(id_to_token)
         self.special_tokens = copy.deepcopy(special_tokens) if special_tokens is not None else []
+        self.token_to_id = generate_token_to_id(self.id_to_token)
+        self.merges_rank = {merge: i for i, merge in enumerate(merges)}
 
         return
 
@@ -45,7 +47,7 @@ class Tokenizer:
 
         logging.debug(f"Merges: {merges[:10]}")
 
-        return cls(token_to_id=vocab, merges=merges, special_tokens=special_tokens)
+        return cls(id_to_token=vocab, merges=merges, special_tokens=special_tokens)
 
     def encode(self, text: str) -> list[int]:
         """
@@ -68,13 +70,21 @@ class Tokenizer:
         required for memory-efficient tokenization of large files that we cannot directly load into 
         memory.
         """
-        raise NotImplementedError
+        for text in iterable:
+            for token_id in self.encode(text):
+                yield token_id
 
     def decode(self, ids: list[int]) -> str:
         """
         Decode a sequence of token IDs into text.
         """
-        raise NotImplementedError
+        chunks = []
+        for token_id in ids:
+            if token_id not in self.token_to_id.values():
+                raise ValueError(f"Token ID {token_id} not found in vocabulary.")
+            chunks.append(self.id_to_token[token_id])
+
+        return b"".join(chunks).decode("utf-8", errors="replace")
 
     def split(self, text: str) -> list[str]:
         """
@@ -83,9 +93,15 @@ class Tokenizer:
         Returns: list[str]  
         """
 
-        special_pattern ="("+"|".join(re.escape(t) for t in self.special_tokens)+")"
-        logging.debug(f"Special pattern: {special_pattern}")
-        special_segment_tokens = re.split(special_pattern, text)
+        if self.special_tokens: # deal no special tokens
+
+            specials = sorted(self.special_tokens, key=len, reverse=True) # should match the longest first
+
+            special_pattern ="("+"|".join(re.escape(t) for t in specials)+")"
+            logging.debug(f"Special pattern: {special_pattern}")
+            special_segment_tokens = re.split(special_pattern, text)
+        else:
+            special_segment_tokens = [text]
 
         PAT = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
         tokens = []
@@ -121,7 +137,7 @@ class Tokenizer:
             if len(word_seq) < 2:
                 break
             small_index, small_pair  = self.find_smallest_pair(word_seq)[0]
-            if small_index == len(self.merges):
+            if small_index == len(self.merges_rank):
                 break
             logging.debug(f"Smallest pair: {small_pair}")
             word_seq = new_word_seq(word_seq, small_pair)
@@ -149,14 +165,28 @@ class Tokenizer:
 
         pair_indexs = SortedSet()
         for word_pair in word_pairs:
-            if word_pair in self.merges:
-                rank = self.merges.index(word_pair)
+            if word_pair in self.merges_rank:
+                rank = self.merges_rank[word_pair]
             else:
-                rank = len(self.merges)  # If the pair is not in merges, assign it a biggest rank
+                rank = len(self.merges_rank)  # If the pair is not in merges, assign it a biggest rank
             
             pair_indexs.add((rank, word_pair))
 
         return pair_indexs
+
+
+
+def generate_id_to_token(token_to_id: dict[bytes, int])-> dict[int, bytes]:
+        """
+        Generate the id_to_token mapping from the token_to_id mapping.
+        """
+        return {v: k for k, v in token_to_id.items()}
+
+def generate_token_to_id(id_to_token: dict[int, bytes])-> dict[bytes, int]:
+        """
+        Generate the token_to_id mapping from the id_to_token mapping.
+        """
+        return {v: k for k, v in id_to_token.items()}
         
     
 def new_word_seq(word_seq: list[bytes], pair: tuple[bytes, bytes]) -> list[bytes]:
@@ -180,6 +210,8 @@ def main():
             b"he": 6, b"the": 7, b" the": 8, b"at": 9, b" c": 10, b" cat": 11,
             b"<|end|>": 12, b"<|endoftext|>": 13
         }
+
+    id_to_token = generate_id_to_token(token_to_id)
     merges = [
             (b"h", b"e"),
             (b"t", b"he"),
@@ -190,7 +222,7 @@ def main():
         ]
 
     t= Tokenizer(
-        token_to_id=token_to_id,
+        id_to_token=id_to_token,
         merges=merges,
         special_tokens=["<|endoftext|>"],)
 
@@ -202,6 +234,24 @@ def main():
     # print(t.word_match_merge("原神启动"))
 
     print(t.encode(demo_text))
+
+    tokens = []
+    for token_id in t.encode_iterable(fake_file()):
+        print(token_id)
+        tokens.append(token_id)
+
+    print(t.decode(tokens))
+
+    
+
+
+
+def fake_file():
+    read = []
+    for line in ["the cat", " the"]:
+        read.append(line)
+        yield line
+
 
 if __name__ == "__main__":
     logging.basicConfig(    
