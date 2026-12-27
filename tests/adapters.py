@@ -12,11 +12,14 @@ from torch import Tensor
 from cs336_basics.pretokenization import train_bpe
 from cs336_basics.tokenizer import Tokenizer
 from cs336_basics.linear import Linear
+from cs336_basics.embedding import Embedding
+from cs336_basics.rmsnorm import RMSNorm
+from cs336_basics.swiglu import SwiGLU, silu
 
 
 def run_linear(
     d_in: int,
-    d_out: int,
+    d_out: int, 
     weights: Float[Tensor, " d_out d_in"],
     in_features: Float[Tensor, " ... d_in"],
 ) -> Float[Tensor, " ... d_out"]:
@@ -57,8 +60,9 @@ def run_embedding(
     Returns:
         Float[Tensor, "... d_model"]: Batch of embeddings returned by your Embedding layer.
     """
-
-    raise NotImplementedError
+    e = Embedding(num_embeddings=vocab_size, embedding_dim=d_model)
+    e.load_state_dict({"embedding": weights})
+    return e(token_ids)
 
 
 def run_swiglu(
@@ -90,7 +94,12 @@ def run_swiglu(
     # swiglu.w1.weight.data = w1_weight
     # swiglu.w2.weight.data = w2_weight
     # swiglu.w3.weight.data = w3_weight
-    raise NotImplementedError
+    swiglu = SwiGLU(d_model=d_model)
+    swiglu.n1.weight.data = w1_weight
+    swiglu.n2.weight.data = w2_weight
+    swiglu.n3.weight.data = w3_weight
+    return swiglu(in_features)
+
 
 
 def run_scaled_dot_product_attention(
@@ -385,7 +394,10 @@ def run_rmsnorm(
         Float[Tensor,"... d_model"]: Tensor of with the same shape as `in_features` with the output of running
         RMSNorm of the `in_features`.
     """
-    raise NotImplementedError
+
+    r = RMSNorm(d_model=d_model, eps=eps)
+    r.load_state_dict({"weight": weights})
+    return r(in_features)
 
 
 def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
@@ -399,8 +411,7 @@ def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
         Float[Tensor,"..."]: of with the same shape as `in_features` with the output of applying
         SiLU to each element.
     """
-    raise NotImplementedError
-
+    return silu(in_features)
 
 def run_get_batch(
     dataset: npt.NDArray, batch_size: int, context_length: int, device: str
