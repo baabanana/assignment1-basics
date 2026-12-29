@@ -9,6 +9,9 @@ def scaled_dot_product_attention(Q: torch.Tensor,
                                  K: torch.Tensor,
                                  V: torch.Tensor,
                                  mask: torch.Tensor | None = None) -> torch.Tensor:
+
+    assert Q.shape[-1] == K.shape[-1], f"d_k 不一致: Q {Q.shape}, K {K.shape}"
+    assert K.shape[-2] == V.shape[-2], f"seq_len 不一致: K {K.shape}, V {V.shape}"
     d_k= K.shape[-1]
     seq_len = K.shape[-2]
     attention_scores = einsum(Q, K, "... seq_len_q d_k, ... seq_len_k d_k -> ... seq_len_q seq_len_k")/math.sqrt(d_k)
