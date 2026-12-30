@@ -9,7 +9,7 @@ class RoPE(nn.Module):
     sin_table: torch.Tensor
     cos_table: torch.Tensor
 
-    def __init__(self, theta: float, d_k: int, max_seq_len: int, device= torch.device | None):
+    def __init__(self, theta: float, d_k: int, max_seq_len: int, device: torch.device | None = None):
         super().__init__()
         self.theta = theta
         self.d_k = d_k
@@ -17,17 +17,16 @@ class RoPE(nn.Module):
         self.generate_theta()
 
     def forward(self, x: torch.Tensor, token_positions: torch.Tensor) -> torch.Tensor:
-        seq_len = x.shape[-2]
         x = rearrange(x, "... (pair two) -> ... pair two", two=2)
         x0 = self.cos_table[token_positions]*x[...,0] - self.sin_table[token_positions]*x[...,1]
         x1 = self.sin_table[token_positions]*x[...,0] + self.cos_table[token_positions]*x[...,1]
         return rearrange(torch.stack([x0, x1], dim=-1),"... pair two -> ... (pair two) ", two=2)
 
-    def generate_theta(self):
+    def generate_theta(self, device: torch.device | None = None):
         # for each token, for d_k/2 d_model, each has one table of sin and one table of cos
 
-        sin_table = torch.zeros(self.max_seq_len, self.d_k // 2) # no self, only use local
-        cos_table = torch.zeros(self.max_seq_len, self.d_k // 2)
+        sin_table = torch.zeros(self.max_seq_len, self.d_k // 2, device=device) # no self, only use local
+        cos_table = torch.zeros(self.max_seq_len, self.d_k // 2, device=device)
 
         # for i in range(self.max_seq_len):
         #     for k in range(1, self.d_k // 2+1):
@@ -37,9 +36,9 @@ class RoPE(nn.Module):
         #         cos_table[i, k-1] = math.cos(angle)
 
         #  a more eligent way to replace the  i* (1/sigma), for i only related to i, (1/sigma) only related to k
-        k = torch.arange(1, self.d_k // 2 + 1, dtype=torch.float32)
+        k = torch.arange(1, self.d_k // 2 + 1, dtype=torch.float32, device=device)
         sigma = self.theta ** ((2 * k - 2) / self.d_k)
-        i = torch.arange(self.max_seq_len, dtype=torch.float32)
+        i = torch.arange(self.max_seq_len, dtype=torch.float32, device=device)
 
         angle = torch.einsum('i,k->ik', i, 1/sigma)
         sin_table = torch.sin(angle)
